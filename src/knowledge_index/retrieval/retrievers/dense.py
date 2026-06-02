@@ -26,11 +26,17 @@ class DenseRetriever:
         self._embedder = embedder
 
     def _query_text(self, query: Query) -> str:
-        """Pick the text to embed: first rewrite if any, else the raw query.
+        """Pick the text to embed, in priority order: HyDE > rewrite > raw.
 
-        Query ops (Rewriter/HyDE) populate ``rewrites``/``hyde``; a rewrite is a
-        cleaner search target than the raw conversational query when present.
+        Query ops populate different ``Query`` fields (SPEC §7.6.2): HyDEExpander
+        writes ``hyde`` (a hypothetical answer passage *designed* to be embedded by
+        the dense retriever — it lands closer to real answer chunks than the
+        question does), while Rewriter/Stepback write ``rewrites`` (a cleaner search
+        target than the raw conversational query). Prefer HyDE when present so the
+        op's LLM call actually changes retrieval; otherwise a rewrite; else raw.
         """
+        if query.hyde:
+            return query.hyde[0]
         if query.rewrites:
             return query.rewrites[0]
         return query.raw
