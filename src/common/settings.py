@@ -19,12 +19,15 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # --- LLM providers ---
-    anthropic_api_key: str = ""
+    # Required (SPEC §10.5): no default so a missing key raises ValidationError at
+    # startup rather than passing an empty string into an SDK and failing later
+    # with a cryptic auth error.
+    anthropic_api_key: str
     openai_api_key: str | None = None  # fallback only
 
     # --- Embeddings & reranking ---
-    voyage_api_key: str = ""
-    cohere_api_key: str = ""
+    voyage_api_key: str
+    cohere_api_key: str
 
     # --- Vector store (Qdrant) ---
     qdrant_url: str = "http://localhost:6333"

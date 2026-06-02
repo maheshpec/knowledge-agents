@@ -65,7 +65,7 @@ def build_default_deps(
     index = QdrantIndex(collection, dim=embedder.dim, client=client)
     pipeline = build_default_pipeline(index, embedder)
     enforcer = CitationEnforcer(
-        model="claude-sonnet-4-6", api_key=settings.anthropic_api_key or None
+        model="claude-sonnet-4-6", api_key=settings.anthropic_api_key
     )
     deps = OrchestratorDeps(
         pipeline=pipeline,

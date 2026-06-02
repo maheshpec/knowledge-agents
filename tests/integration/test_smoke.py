@@ -10,6 +10,8 @@ from common import Chunk, get_settings
 
 def test_package_imports_and_settings_construct(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setenv("VOYAGE_API_KEY", "vk-test")
+    monkeypatch.setenv("COHERE_API_KEY", "ck-test")
     get_settings.cache_clear()
     settings = get_settings()
     assert settings.langsmith_project == "knowledge-agent"
