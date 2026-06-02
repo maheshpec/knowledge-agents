@@ -53,7 +53,14 @@ class BudgetGate(BaseGate):
 
 
 class ConcurrencyGate(BaseGate):
-    """Pause when spawning sub-agents beyond the concurrency cap."""
+    """Pause when a single spawn batch exceeds the concurrency cap.
+
+    A spawn action launches all ``spawn_count`` legs concurrently (the orchestrator
+    runs them through ``spawn_all``), and the single-delegated-spawn-per-run latch
+    means each run produces exactly one batch. The batch size is therefore the peak
+    concurrency the gate must cap — there is no persistent ``active`` count to add to
+    it, so the predicate is simply ``spawn_count > max_concurrent``.
+    """
 
     name = "concurrency"
     risk = "medium"
@@ -65,15 +72,13 @@ class ConcurrencyGate(BaseGate):
         action = self.pending(state)
         if action.get("type") != "spawn":
             return False
-        active = int(state.get("active_subagents", 0))
         requested = int(action.get("spawn_count", 1))
-        return active + requested > self.max_concurrent
+        return requested > self.max_concurrent
 
     def _reason(self, state: Mapping[str, Any]) -> str:
-        active = int(state.get("active_subagents", 0))
         requested = int(self.pending(state).get("spawn_count", 1))
         return (
-            f"Spawning {requested} sub-agent(s) with {active} active exceeds "
+            f"Spawning {requested} sub-agent(s) in one batch exceeds "
             f"max_concurrent={self.max_concurrent}"
         )
 

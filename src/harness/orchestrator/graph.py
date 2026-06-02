@@ -561,7 +561,6 @@ def initial_state(
         pending_action=None,
         approval=None,
         approval_denied=False,
-        active_subagents=0,
         pending_tool_calls=[],
         tool_results=[],
     )
