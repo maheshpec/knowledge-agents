@@ -137,6 +137,29 @@ async def test_longterm_forget():
     assert await lt.all() == []
 
 
+async def test_longterm_none_owner_sees_only_public():
+    """A None-owner principal must see only public (empty-acl) items, never
+    another owner's private items — and forget() (which delegates to all())
+    must not be able to delete across owners (ka-327)."""
+    from common.types import MemoryItem
+
+    index = QdrantIndex("ka_memory_longterm", dim=DIM, location=":memory:")
+    emb = HashEmbedder(dim=DIM)
+    alice = LongTermMemory(index, emb, owner="alice")
+    await alice.write(MemoryItem(key="secret", value="alice private note", scope="long_term"))
+
+    public = LongTermMemory(index, emb, owner=None)
+    await public.write(MemoryItem(key="shared", value="public note", scope="long_term"))
+
+    # None-owner sees only the public item, not alice's private note
+    assert {it.key for it in await public.all()} == {"shared"}
+
+    # forget() across all items must not delete alice's private note
+    await public.forget(lambda it: True)
+    assert {it.key for it in await alice.all()} == {"secret"}
+    assert await public.all() == []
+
+
 # --- extraction + layered ---
 
 

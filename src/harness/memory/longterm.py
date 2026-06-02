@@ -81,6 +81,10 @@ class LongTermMemory:
         if self.owner:
             # per-user view: keep this owner's items + any public (empty-acl) ones
             chunks = [c for c in chunks if not c.acl or self.owner in c.acl]
+        else:
+            # public principal: only public (empty-acl) items are visible — never
+            # leak (or, via forget(), delete) another owner's private items
+            chunks = [c for c in chunks if not c.acl]
         return [self._to_item(c) for c in chunks]
 
     @traced(span_name="memory.longterm.forget")
