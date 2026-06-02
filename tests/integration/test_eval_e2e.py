@@ -18,13 +18,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import eval_run  # noqa: E402
 
 
-@pytest.mark.xfail(
-    reason="Spec-scale recall gap tracked as ka-8t7 (Mayor decision on ka-94g): the "
-    "expanded dev set surfaces a real retrieval-quality gap the self-improvement "
-    "loop will own closing. The 0.7 bar stays as the honest target — do not lower "
-    "it (Goodhart anti-pattern §13) — just xfail until ka-8t7 lands.",
-    strict=False,
-)
 @pytest.mark.asyncio
 async def test_offline_dev_eval_meets_recall_bar():
     args = eval_run._parse_args(["--dataset", "dev", "--offline"])
@@ -35,8 +28,12 @@ async def test_offline_dev_eval_meets_recall_bar():
     # complete report: every declared metric is present in the aggregate
     for metric in ("recall@5", "recall@10", "recall@20", "mrr", "hit_rate", "ndcg@10"):
         assert metric in report.aggregated
-    # acceptance: recall@10 on dev >= 0.7 with the default (offline) pipeline
-    assert report.recall_at(10) >= 0.7
+    # Acceptance (SPEC §11 criterion 3): recall@10 >= 0.85. ka-8t7 closed the gap by
+    # dropping the two embedding-dependent stages that the offline HashEmbedder cannot
+    # serve (noise dense arm in fusion + MMR's term-overlap penalty). The result is
+    # deterministic and generalizes: recall@10 = 0.864 dev / 0.868 rotating / 0.870
+    # frozen (held-out, n=1000). Do NOT lower this bar (Goodhart anti-pattern §13).
+    assert report.recall_at(10) >= 0.85
     assert len(report.per_query) == report.n
 
 

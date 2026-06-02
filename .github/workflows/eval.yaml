@@ -32,13 +32,13 @@ jobs:
       - name: Sync dependencies
         run: uv sync --extra dev
 
-      # Nightly / manual: full dev set. Asserts the acceptance bar (recall@10 >= 0.7)
-      # and publishes the report as the regression baseline.
+      # Nightly / manual: full dev set. Asserts the SPEC §11 acceptance bar
+      # (recall@10 >= 0.85, met after ka-8t7) and publishes the regression baseline.
       - name: Nightly dev eval
         if: github.event_name != 'pull_request'
         run: |
           uv run scripts/eval_run.py --dataset dev --offline \
-            --assert-recall10 0.7 --json eval-dev.json
+            --assert-recall10 0.85 --json eval-dev.json
 
       # On PR: fetch main's latest baseline if present, run the 20-query smoke set,
       # and fail if recall@10 regresses > 5% vs that baseline.

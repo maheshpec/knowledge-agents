@@ -107,9 +107,7 @@ async def _build_offline_app(corpus: Path) -> Any:
     from knowledge_index.indexing import QdrantIndex
     from knowledge_index.pipeline import IngestionPipeline
     from knowledge_index.retrieval import (
-        DenseRetriever,
         HybridPipeline,
-        MMRDiversifier,
         NullReranker,
         RRFFuser,
         SparseBM25Retriever,
@@ -134,11 +132,21 @@ async def _build_offline_app(corpus: Path) -> Any:
         top = candidates[0].chunk
         return CitedDraft(segments=[CitedSegment(text=top.text, citation_ids=[top.chunk_id])])
 
+    # Offline mode runs on HashEmbedder — a feature-hashed bag-of-words stand-in,
+    # not a semantic embedder. Two stages of the production hybrid pipeline depend
+    # on embedding *semantics* the hash vectors don't carry, and including them here
+    # measures noise rather than retrieval quality (ka-8t7):
+    #   * a dense retriever over hash vectors earns an equal RRF vote against BM25's
+    #     IDF-weighted lexical scoring, dragging relevant chunks out of the top-10;
+    #   * MMR's redundancy penalty, computed over those vectors, demotes relevant
+    #     chunks that share query terms with each other — anti-correlated with recall.
+    # So the key-free offline gate measures what it can measure faithfully: lexical
+    # (BM25) retrieval quality. The online pipeline (build_default_pipeline, real
+    # Voyage embeddings) keeps the full dense+sparse hybrid and MMR unchanged.
     pipeline = HybridPipeline(
-        retrievers=[DenseRetriever(index, embedder), SparseBM25Retriever(index)],
+        retrievers=[SparseBM25Retriever(index)],
         reranker=NullReranker(),
         fuser=RRFFuser(),
-        post_processors=[MMRDiversifier(embedder.embed_query, lambda_=0.5)],
     )
     deps = OrchestratorDeps(
         pipeline=pipeline,
