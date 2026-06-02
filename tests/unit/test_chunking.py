@@ -147,6 +147,25 @@ def test_late_chunking_max_pooling():
     assert chunks[0].embedding == [max(v[0] for v in vecs), max(v[1] for v in vecs)]
 
 
+def test_late_chunking_repeated_sentence_pools_by_position():
+    # Regression (ka-95n): a sentence repeated in a doc must not collapse the
+    # text->vector map. Keying pooling by text returned the LAST occurrence's
+    # vector for every duplicate; pooling by position keeps them distinct.
+    text = "See above. Unique middle. See above."
+    assert split_sentences(text) == ["See above.", "Unique middle.", "See above."]
+
+    def positional_embed(texts: list[str]) -> list[list[float]]:
+        # Distinct vector per position, so duplicate strings are distinguishable.
+        return [[float(i)] for i, _ in enumerate(texts)]
+
+    ch = LateChunkingChunker(pool_method="mean", sentences_per_chunk=1, embed_fn=positional_embed)
+    chunks = ch.chunk(_doc(text))
+    assert len(chunks) == 3
+    # Each single-sentence chunk pools to its OWN positional vector; the first
+    # "See above." stays index 0, the last stays index 2 (no collapse to [2.0]).
+    assert [c.embedding for c in chunks] == [[0.0], [1.0], [2.0]]
+
+
 def test_late_chunking_without_embedder_leaves_embedding_unset():
     chunks = LateChunkingChunker(sentences_per_chunk=1).chunk(_doc(_GOLDEN_TEXT))
     assert len(chunks) == 3

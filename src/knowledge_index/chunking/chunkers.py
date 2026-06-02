@@ -249,20 +249,26 @@ class LateChunkingChunker:
 
     def chunk(self, doc: ParsedDoc) -> list[Chunk]:
         sentences = split_sentences(doc.text)
-        groups = [
-            sentences[i : i + self.sentences_per_chunk]
+        # Track each group as positional indices into ``sentences`` (not the
+        # sentence strings themselves) so that duplicate sentences — repeated
+        # headings, boilerplate like "See above." — pool the correct per-position
+        # vector instead of collapsing into one dict entry.
+        group_indices = [
+            list(range(i, min(i + self.sentences_per_chunk, len(sentences))))
             for i in range(0, len(sentences), self.sentences_per_chunk)
         ]
-        texts = [" ".join(g) for g in groups]
+        texts = [" ".join(sentences[j] for j in idxs) for idxs in group_indices]
         chunks = build_chunks(doc, texts)
         if self._embed_fn is not None and chunks:
             sent_vecs = self._embed_fn(sentences)
-            by_sentence = dict(zip(sentences, sent_vecs, strict=True))
-            # Pool the member-sentence vectors for each non-empty (post-strip) chunk.
-            for chunk, group in zip(
-                chunks, [g for g in groups if " ".join(g).strip()], strict=True
+            # Pool member-sentence vectors by position for each non-empty
+            # (post-strip) chunk; index into sent_vecs to keep duplicates distinct.
+            for chunk, idxs in zip(
+                chunks,
+                [idxs for idxs, t in zip(group_indices, texts, strict=True) if t.strip()],
+                strict=True,
             ):
-                chunk.embedding = _pool([by_sentence[s] for s in group], self.pool_method)
+                chunk.embedding = _pool([sent_vecs[j] for j in idxs], self.pool_method)
         return chunks
 
 
