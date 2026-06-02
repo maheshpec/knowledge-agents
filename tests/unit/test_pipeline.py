@@ -47,6 +47,29 @@ async def test_pipeline_ingests_directory(tmp_path):
     assert none == []
 
 
+async def test_ingest_paths_skips_unknown_mime(tmp_path):
+    """Binary/unknown-extension files passed directly to ingest_paths are skipped,
+    not parsed as garbage plain text (ka-tjo)."""
+    dim = 64
+    index = QdrantIndex("skip", dim=dim, location=":memory:")
+    pipeline = IngestionPipeline(
+        chunker=RecursiveChunker(chunk_size=200, chunk_overlap=20),
+        enricher=TitleEnricher(),
+        embedder=HashEmbedder(dim=dim),
+        index=index,
+    )
+    good = tmp_path / "doc.md"
+    good.write_text("# Title\n\nSome real prose worth embedding.\n")
+    binary = tmp_path / "image.bin"
+    binary.write_bytes(bytes(range(256)) * 8)  # non-text bytes, unknown extension
+
+    stats = await pipeline.ingest_paths([good, binary])
+
+    # only the markdown doc made it through; the binary blob was dropped
+    assert stats.docs == 1
+    assert await index.count() == stats.chunks
+
+
 async def test_build_pipeline_from_config(tmp_path):
     _write_corpus(tmp_path, n=2)
     index = QdrantIndex("cfg", dim=256, location=":memory:")

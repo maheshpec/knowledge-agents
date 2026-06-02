@@ -17,6 +17,8 @@ from typing import Any
 from pydantic import BaseModel
 
 from common.schemas import Chunk
+from common.types import MimeType
+from harness.observability.logging import get_logger
 from knowledge_index.chunking.base import Chunker
 from knowledge_index.embedding.base import Embedder
 from knowledge_index.enrichment.base import Enricher, embedding_text
@@ -24,6 +26,8 @@ from knowledge_index.indexing.base import Index
 from knowledge_index.ingestion.base import ParsedDoc
 from knowledge_index.ingestion.dedup import MinHashDeduplicator
 from knowledge_index.ingestion.parsers import mime_from_path, parse_path
+
+_log = get_logger("knowledge_index.pipeline")
 
 # File extensions the directory walker will attempt to ingest.
 _INGESTABLE = {".pdf", ".docx", ".html", ".htm", ".md", ".markdown", ".txt", ".rst"}
@@ -112,11 +116,19 @@ class IngestionPipeline:
     async def ingest_paths(
         self, paths: Iterable[str | Path], *, acl: list[str] | None = None
     ) -> IngestStats:
-        """Parse files at ``paths`` then ingest them."""
+        """Parse files at ``paths`` then ingest them.
+
+        Files whose extension maps to :data:`MimeType.UNKNOWN` are skipped (and
+        logged), not silently fed to :class:`PlainTextParser` — that would turn a
+        binary blob into garbage text and garbage embeddings. ``ingest_dir`` never
+        hits this guard because :meth:`discover` pre-filters to ``_INGESTABLE``;
+        it only fires for direct ``ingest_paths`` callers passing arbitrary files.
+        """
         docs: list[ParsedDoc] = []
         for p in paths:
-            # mime_from_path keeps unknown/binary out of the plain-text path noisily.
-            _ = mime_from_path(p)
+            if mime_from_path(p) is MimeType.UNKNOWN:
+                _log.warning("ingest.skip_unknown_mime", path=str(p))
+                continue
             docs.append(await parse_path(p))
         return await self.ingest_docs(docs, acl=acl)
 
