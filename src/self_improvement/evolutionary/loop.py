@@ -148,6 +148,12 @@ class EvolutionaryLoop:
         """Evolve for up to ``generations`` rounds (SPEC §8.2)."""
         population = await self._assess(self.seed_population(population_size))
         baseline = max((c.score or 0.0 for c in population), default=0.0)
+        # Raw primary-metric baseline for the Goodhart guard, so it compares the
+        # rotating raw metric like-with-like rather than against the composite.
+        baseline_primary = max(
+            (c.metrics.get(self.policy.primary_metric, 0.0) for c in population),
+            default=0.0,
+        )
 
         history: list[dict[str, Any]] = [self._gen_summary(0, population)]
         stopped = "completed"
@@ -177,6 +183,7 @@ class EvolutionaryLoop:
             if qualifies(
                 c,
                 baseline_score=baseline,
+                baseline_primary=baseline_primary,
                 policy=self.policy,
                 delta_threshold=self.delta_threshold,
             )
