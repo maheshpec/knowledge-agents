@@ -1,0 +1,15 @@
+# Dependabot configuration
+# See: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    ignore:
+      # ka-dkr (accepted risk, maintainer decision 2026-06-02):
+      # No patched version exists upstream; eval-only/transitive deps;
+      # MultiModalFaithfulness (ragas SSRF) + unsafe-pickle (diskcache)
+      # paths are not used in src/. Revisit when upstream patches land.
+      - dependency-name: "ragas"
+      - dependency-name: "diskcache"
