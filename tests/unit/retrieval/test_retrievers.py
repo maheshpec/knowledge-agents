@@ -40,6 +40,48 @@ async def test_dense_retriever_returns_candidates(fake_index_cls, fake_embedder_
     assert out and out[0].retriever == "dense"
 
 
+class _RecordingEmbedder:
+    """Embedder that records every text it is asked to embed (SPEC §7.6.2 HyDE)."""
+
+    name = "recording"
+    dim = 3
+
+    def __init__(self) -> None:
+        self.embedded: list[str] = []
+
+    async def embed_query(self, text: str) -> list[float]:
+        self.embedded.append(text)
+        return [0.0, 0.0, 0.0]
+
+
+@pytest.mark.asyncio
+async def test_dense_retriever_embeds_hyde_passage_when_present(fake_index_cls, make_chunk_fn):
+    # Regression for ka-934: HyDEExpander populates query.hyde, and the dense
+    # retriever must embed that hypothetical-answer passage — not the raw query
+    # nor a rewrite — or HyDE pays an LLM call for zero retrieval effect.
+    index = fake_index_cls(_corpus(make_chunk_fn))
+    embedder = _RecordingEmbedder()
+    retriever = DenseRetriever(index, embedder)
+    q = Query(
+        raw="who is on team-a?",
+        rewrites=["which people belong to team-a"],
+        hyde=["Team-a consists of alpha, beta, and gamma engineers."],
+    )
+    await retriever.retrieve(q, k=10)
+    # HyDE passage takes precedence over both the rewrite and the raw query.
+    assert embedder.embedded == ["Team-a consists of alpha, beta, and gamma engineers."]
+
+
+@pytest.mark.asyncio
+async def test_dense_retriever_query_text_precedence(fake_index_cls, make_chunk_fn):
+    # hyde > rewrites > raw; each falls through when the higher-priority field is empty.
+    index = fake_index_cls(_corpus(make_chunk_fn))
+    retriever = DenseRetriever(index, _RecordingEmbedder())
+    assert retriever._query_text(Query(raw="r", rewrites=["rw"], hyde=["hy"])) == "hy"
+    assert retriever._query_text(Query(raw="r", rewrites=["rw"])) == "rw"
+    assert retriever._query_text(Query(raw="r")) == "r"
+
+
 @pytest.mark.asyncio
 async def test_sparse_retriever_ranks_by_term_overlap(fake_index_cls, make_chunk_fn):
     index = fake_index_cls(_corpus(make_chunk_fn))

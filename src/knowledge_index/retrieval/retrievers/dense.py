@@ -1,8 +1,8 @@
 """Dense vector retriever (SPEC §7.6.3).
 
-Embeds the query (the rewritten/HyDE-augmented form when present) and asks the
-index for the nearest dense neighbours. ACL principals are pushed into the filter
-so the store enforces access control.
+Embeds the query (preferring the HyDE passage, then a rewrite, then the raw form)
+and asks the index for the nearest dense neighbours. ACL principals are pushed into
+the filter so the store enforces access control.
 """
 
 from __future__ import annotations
@@ -26,11 +26,16 @@ class DenseRetriever:
         self._embedder = embedder
 
     def _query_text(self, query: Query) -> str:
-        """Pick the text to embed: first rewrite if any, else the raw query.
+        """Pick the text to embed: HyDE passage > rewrite > raw query.
 
-        Query ops (Rewriter/HyDE) populate ``rewrites``/``hyde``; a rewrite is a
-        cleaner search target than the raw conversational query when present.
+        Query ops populate different fields (HyDE → ``hyde``, Rewriter/Stepback →
+        ``rewrites``). HyDE generates a hypothetical *answer* document specifically
+        so its embedding lands near real answer chunks in vector space (SPEC §7.6.2),
+        so it is the strongest dense target and takes precedence. A rewrite is the
+        next-best target — a cleaner phrasing than the raw conversational query.
         """
+        if query.hyde:
+            return query.hyde[0]
         if query.rewrites:
             return query.rewrites[0]
         return query.raw
