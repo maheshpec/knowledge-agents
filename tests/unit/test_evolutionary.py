@@ -194,6 +194,47 @@ def test_qualifies_goodhart_guard_blocks_rotating_regression():
     assert qualifies(c, baseline_score=base, delta_threshold=0.02)
 
 
+def test_qualifies_goodhart_guard_uses_raw_baseline_not_composite():
+    """Regression (ka-4b7): the Goodhart guard must compare the rotating raw
+    metric against the *raw* primary-metric baseline, not the composite baseline.
+
+    With non-zero cost/latency weights the composite baseline is lower than the
+    raw baseline. The old code compared ``rotating`` against the composite
+    baseline, inflating the apparent rotating gain and letting an overfit
+    candidate slip through.
+    """
+    policy = ScorePolicy(cost_weight=0.1)
+    c = _cand("c", verdict="accept", metrics={"ndcg@10": 0.60})
+    c.cost_usd = 1.0  # composite = 0.60 - 0.1 * 1.0 = 0.50
+    # Raw baseline 0.50, composite baseline 0.40 (baseline candidate paid a 0.10
+    # penalty). Rotating 0.51 clears the composite baseline by +0.11 but the raw
+    # baseline by only +0.01 — below the 0.02 delta and below the dev metric.
+    c.rotating_metrics = {"ndcg@10": 0.51}
+    assert not qualifies(
+        c,
+        baseline_score=0.40,
+        baseline_primary=0.50,
+        policy=policy,
+        delta_threshold=0.02,
+    )
+    # Comparing against the composite baseline (the bug) would have let it pass.
+    assert qualifies(
+        c,
+        baseline_score=0.40,
+        policy=policy,
+        delta_threshold=0.02,
+    )
+    # A genuine rotating gain over the raw baseline still qualifies.
+    c.rotating_metrics = {"ndcg@10": 0.53}  # +0.03 over the raw baseline
+    assert qualifies(
+        c,
+        baseline_score=0.40,
+        baseline_primary=0.50,
+        policy=policy,
+        delta_threshold=0.02,
+    )
+
+
 # --- budget guard ------------------------------------------------------------
 
 

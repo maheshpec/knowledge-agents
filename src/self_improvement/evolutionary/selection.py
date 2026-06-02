@@ -46,6 +46,7 @@ def qualifies(
     candidate: Candidate,
     *,
     baseline_score: float,
+    baseline_primary: float | None = None,
     policy: ScorePolicy | None = None,
     delta_threshold: float = DEFAULT_DELTA_THRESHOLD,
 ) -> bool:
@@ -54,6 +55,14 @@ def qualifies(
     Requires: composite score beats the baseline by ``delta_threshold``; reviewer
     verdict is ``accept``; and — when a rotating-set score is present — no
     regression there versus the primary metric (Goodhart guard).
+
+    ``baseline_score`` is the *composite* baseline (primary minus cost/latency
+    penalties) and gates the composite-vs-composite delta. ``baseline_primary``
+    is the *raw* primary-metric baseline used by the Goodhart guard; it must be
+    supplied whenever the policy applies non-zero cost/latency weights, otherwise
+    the guard would compare the rotating raw metric against the lower composite
+    baseline and become too lax. It defaults to ``baseline_score`` (correct when
+    the policy has no penalties, since composite == primary there).
     """
     policy = policy or ScorePolicy()
     if candidate.verdict != "accept":
@@ -61,11 +70,13 @@ def qualifies(
     if composite_score(candidate, policy) - baseline_score < delta_threshold:
         return False
     if candidate.rotating_metrics is not None:
+        raw_baseline = baseline_score if baseline_primary is None else baseline_primary
         rotating = candidate.rotating_metrics.get(policy.primary_metric, 0.0)
         primary = candidate.metrics.get(policy.primary_metric, 0.0)
         # The gain must not be an artifact of the dev set alone: the rotating set
-        # must also clear the baseline (allowing a small noise band).
-        if rotating - baseline_score < delta_threshold - 1e-9 and rotating < primary:
+        # must also clear the baseline (allowing a small noise band). Compare the
+        # raw rotating metric against the raw baseline — like with like.
+        if rotating - raw_baseline < delta_threshold - 1e-9 and rotating < primary:
             return False
     return True
 
