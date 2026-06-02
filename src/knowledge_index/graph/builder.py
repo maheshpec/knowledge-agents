@@ -81,7 +81,13 @@ class EntityGraphBuilder:
 
         # Single-threaded write phase: entities, chunk links, relations, co-occ edges.
         for chunk, ents, rels in extracted:
-            keys = [e.key for e in ents]
+            # Co-occurrence keys come from BOTH entity extraction and relation
+            # endpoints. The entity and triple prompts run independently (esp. with
+            # LLMExtractor) and can return non-overlapping sets; an endpoint seen only
+            # via relation extraction is still "mentioned in this chunk" and must
+            # participate in co-occurrence, or the "two entities mentioned together
+            # are one hop apart" invariant breaks for those nodes.
+            keys = {e.key for e in ents}
             for ent in ents:
                 await store.add_entity(ent)
                 await store.link_chunk(ent.key, chunk)
@@ -91,8 +97,10 @@ class EntityGraphBuilder:
                 await store.add_relation(rel)
                 await store.link_chunk(rel.subject, chunk)
                 await store.link_chunk(rel.object, chunk)
+                keys.add(rel.subject)
+                keys.add(rel.object)
             if self._cooccurrence:
-                for a, b in itertools.combinations(sorted(set(keys)), 2):
+                for a, b in itertools.combinations(sorted(keys), 2):
                     await store.add_relation(
                         Relation(subject=a, predicate=COOCCURS, object=b, chunk_id=chunk.chunk_id)
                     )
