@@ -159,7 +159,14 @@ def build_pipeline_from_config(
     if em_name != "hash":
         em.pop("dim", None)  # dim is derived from the model for real embedders
     embedder = build_embedder(em_name, cache=embedding_cache, **em)
-    return IngestionPipeline(chunker=chunker, enricher=enricher, embedder=embedder, index=index)
+    dedup_threshold = idx_cfg.get("dedup_threshold", 0.9)
+    return IngestionPipeline(
+        chunker=chunker,
+        enricher=enricher,
+        embedder=embedder,
+        index=index,
+        dedup_threshold=dedup_threshold,
+    )
 
 
 __all__ = ["IngestStats", "IngestionPipeline", "build_pipeline_from_config"]

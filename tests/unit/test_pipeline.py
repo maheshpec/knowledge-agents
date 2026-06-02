@@ -84,3 +84,24 @@ async def test_build_pipeline_from_config(tmp_path):
     stats = await pipeline.ingest_dir(tmp_path)
     assert stats.docs == 3  # 2 written + 1 near-duplicate file
     assert await index.count() == stats.chunks
+
+
+def test_build_pipeline_from_config_forwards_dedup_threshold():
+    index = QdrantIndex("cfg", dim=256, location=":memory:")
+    cfg = {
+        "index": {
+            "chunker": {"name": "recursive"},
+            "enricher": {"name": "null"},
+            "embedder": {"name": "hash"},
+            "dedup_threshold": 0.75,
+        }
+    }
+    pipeline = build_pipeline_from_config(cfg, index=index)
+    assert pipeline.dedup_threshold == 0.75
+
+
+def test_build_pipeline_from_config_dedup_threshold_default():
+    index = QdrantIndex("cfg", dim=256, location=":memory:")
+    cfg = {"index": {"embedder": {"name": "hash"}}}
+    pipeline = build_pipeline_from_config(cfg, index=index)
+    assert pipeline.dedup_threshold == 0.9
