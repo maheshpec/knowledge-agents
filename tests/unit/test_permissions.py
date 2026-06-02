@@ -32,16 +32,29 @@ def test_budget_gate_pauses_above_threshold():
 
 def test_concurrency_gate_pauses_beyond_cap():
     gate = ConcurrencyGate(max_concurrent=3)
-    # 2 active + 2 requested = 4 > 3 -> pause
-    assert gate.should_pause(
-        {"pending_action": {"type": "spawn", "spawn_count": 2}, "active_subagents": 2}
-    )
-    # 1 active + 1 requested = 2 <= 3 -> ok
-    assert not gate.should_pause(
-        {"pending_action": {"type": "spawn", "spawn_count": 1}, "active_subagents": 1}
-    )
+    # a batch of 4 > 3 -> pause
+    assert gate.should_pause({"pending_action": {"type": "spawn", "spawn_count": 4}})
+    # a batch exactly at the cap is allowed
+    assert not gate.should_pause({"pending_action": {"type": "spawn", "spawn_count": 3}})
+    # a small batch is allowed
+    assert not gate.should_pause({"pending_action": {"type": "spawn", "spawn_count": 1}})
     # non-spawn action never trips this gate
     assert not gate.should_pause({"pending_action": {"type": "tool", "cost": 99.0}})
+
+
+def test_concurrency_gate_enforces_cap_without_active_subagents_field():
+    # Regression (ka-67h): the gate used to read state["active_subagents"], a field
+    # that the orchestrator initialised to 0 and never updated, so the predicate
+    # degenerated to spawn_count > max_concurrent only when callers happened to pass
+    # the field. The gate must enforce the cap from the spawn batch alone — i.e. with
+    # no active_subagents key in state at all, exactly as the real orchestrator state.
+    gate = ConcurrencyGate(max_concurrent=3)
+    state = {"pending_action": {"type": "spawn", "spawn_count": 5}}
+    assert "active_subagents" not in state
+    assert gate.should_pause(state)
+    reason = gate._reason(state)
+    assert "5" in reason
+    assert "active" not in reason  # no vestigial "active" wording leaks into the reason
 
 
 def test_build_request_carries_gate_and_payload():
@@ -72,7 +85,6 @@ def test_evaluate_gates_returns_first_tripped():
 
 class _S(TypedDict, total=False):
     pending_action: Any
-    active_subagents: int
     approval: Any
     approval_denied: bool
     finished: bool

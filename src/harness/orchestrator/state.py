@@ -93,7 +93,6 @@ class OrchestratorState(TypedDict, total=False):
     pending_action: dict | None
     approval: dict | None
     approval_denied: bool
-    active_subagents: int
     # Tool execution (SPEC §6.7): calls queued for the sandbox + their results.
     # The ``tool`` node drains ``pending_tool_calls`` through the executor so no
     # tool runs unsandboxed; results accumulate for the answer step.
