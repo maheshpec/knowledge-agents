@@ -130,7 +130,14 @@ class DockerSandbox:
             "mem_limit": f"{policy.memory_mb}m",
             "nano_cpus": 1_000_000_000,  # 1 CPU; wall-clock is bounded by wait(timeout)
             "read_only": not policy.fs_writable,
-            "volumes": {str(workdir): {"bind": WORKSPACE, "mode": "rw"}},
+            # read_only above only covers the root FS, not bind mounts, so the
+            # workspace mount must carry the read/write policy itself.
+            "volumes": {
+                str(workdir): {
+                    "bind": WORKSPACE,
+                    "mode": "rw" if policy.fs_writable else "ro",
+                }
+            },
             "working_dir": WORKSPACE,
             # Drop privileges + capabilities; no host namespaces.
             "cap_drop": ["ALL"],

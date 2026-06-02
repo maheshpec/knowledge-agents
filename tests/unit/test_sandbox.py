@@ -217,6 +217,23 @@ async def test_docker_sandbox_rejects_non_container_tool():
         await DockerSandbox(client=object()).run(EchoTool(), {}, SandboxPolicy())
 
 
+def _workspace_mount(policy):
+    kwargs = DockerSandbox(client=object())._container_kwargs(policy, Path("/tmp/job"))
+    return kwargs["volumes"]["/tmp/job"]
+
+
+def test_docker_workspace_mount_readonly_when_not_writable():
+    # Docker read_only covers only the root FS, not bind mounts, so the
+    # workspace mount itself must be 'ro' when fs_writable=False (SPEC §15.4).
+    mount = _workspace_mount(SandboxPolicy(fs_writable=False))
+    assert mount["mode"] == "ro"
+
+
+def test_docker_workspace_mount_writable_when_writable():
+    mount = _workspace_mount(SandboxPolicy(fs_writable=True))
+    assert mount["mode"] == "rw"
+
+
 # --- orchestrator wiring (SPEC §6.7) ---
 
 
