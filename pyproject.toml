@@ -11,7 +11,7 @@ license = { text = "Proprietary" }
 # import via `from langgraph.checkpoint.sqlite import SqliteSaver` with BOTH installed.
 dependencies = [
     "langgraph>=0.2",
-    "langgraph-checkpoint-sqlite>=2.0",
+    "langgraph-checkpoint-sqlite>=3.1.1",
     "aiosqlite>=0.20",  # async checkpointer backend for the orchestrator (SPEC §6.1)
     "langchain>=0.3",
     "langchain-anthropic>=0.3",
